@@ -275,3 +275,52 @@ test("try-catch returns sequence -4", () => {
 
 	expect(a).toEqual(1);
 });
+
+test("finally runs before an uncaught exception propagates, including falsy values", () => {
+	const log = evaluate(`
+		var log = [];
+		try {
+			try { throw 0; } finally { log.push("finally"); }
+		} catch (outer) { log.push(outer); }
+		try {
+			try { throw 1; } catch (inner) { throw false; } finally { log.push("again"); }
+		} catch (outer) { log.push(outer); }
+		log;
+	`);
+	deepEqual(log, ["finally", 0, "again", false]);
+});
+
+test("normal finally preserves loop control from try and catch", () => {
+	const log = evaluate(`
+		var log = "";
+		for (var i = 0; i < 3; i++) {
+			try {
+				if (i === 1) break;
+				throw i;
+			} catch (e) {
+				log += e;
+				continue;
+			} finally {
+				log += "f";
+			}
+			log += "unexpected";
+		}
+		log;
+	`);
+	deepEqual(log, "0ff");
+});
+
+test("an abrupt finally overrides a pending throw or return", () => {
+	deepEqual(evaluate(`
+		function f() {
+			try { throw 1; } catch (e) { throw 2; } finally { return 3; }
+		}
+		f();
+	`), 3);
+	deepEqual(evaluate(`
+		function f() {
+			try { return 1; } finally { throw 0; }
+		}
+		try { f(); } catch (e) { e; }
+	`), 0);
+});
