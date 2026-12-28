@@ -1357,7 +1357,6 @@ export class Interpreter {
     return () => {
       const data = dataGetter();
       const name = nameGetter();
-      const rightValue = rightValueGetter();
 
       if (node.operator !== "=") {
         // if a is undefined
@@ -1365,33 +1364,34 @@ export class Interpreter {
         this.assertVariable(data, name, node);
       }
 
+      // Let each operator read the target before evaluating its right side.
       switch (node.operator) {
         case "=":
-          return (data[name] = rightValue);
+          return (data[name] = rightValueGetter());
         case "+=":
-          return (data[name] += rightValue);
+          return (data[name] += rightValueGetter());
         case "-=":
-          return (data[name] -= rightValue);
+          return (data[name] -= rightValueGetter());
         case "*=":
-          return (data[name] *= rightValue);
+          return (data[name] *= rightValueGetter());
         case "**=":
-          return (data[name] = Math.pow(data[name], rightValue));
+          return (data[name] = Math.pow(data[name], rightValueGetter()));
         case "/=":
-          return (data[name] /= rightValue);
+          return (data[name] /= rightValueGetter());
         case "%=":
-          return (data[name] %= rightValue);
+          return (data[name] %= rightValueGetter());
         case "<<=":
-          return (data[name] <<= rightValue);
+          return (data[name] <<= rightValueGetter());
         case ">>=":
-          return (data[name] >>= rightValue);
+          return (data[name] >>= rightValueGetter());
         case ">>>=":
-          return (data[name] >>>= rightValue);
+          return (data[name] >>>= rightValueGetter());
         case "&=":
-          return (data[name] &= rightValue);
+          return (data[name] &= rightValueGetter());
         case "^=":
-          return (data[name] ^= rightValue);
+          return (data[name] ^= rightValueGetter());
         case "|=":
-          return (data[name] |= rightValue);
+          return (data[name] |= rightValueGetter());
         default:
           throw this.createInternalThrowError(
             Messages.AssignmentExpressionSyntaxError,

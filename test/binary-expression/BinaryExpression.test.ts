@@ -25,6 +25,26 @@ a += 2;
 	deepEqual(num, 3);
 });
 
+test("compound assignment reads the original value before the right side", () => {
+	deepEqual(evaluate("var x = 1; x += (x = 5); x"), 6);
+	deepEqual(evaluate("var x = 7; x /= x++; x"), 1);
+});
+
+test("compound assignment evaluates the target and its getter once before the right side", () => {
+	const result = evaluate(`
+		var log = "";
+		var obj = {
+			get x() { log += "get "; return 2; },
+			set x(value) { log += "set " + value; }
+		};
+		function key() { log += "key "; return "x"; }
+		function rhs() { log += "rhs "; return 3; }
+		obj[key()] *= rhs();
+		log;
+	`);
+	deepEqual(result, "key get rhs set 6");
+});
+
 test("-", () => {
 	const num = evaluate(
 		`
