@@ -174,6 +174,27 @@ Object.defineProperty(internalFunction, "__IS_FUNCTION_FUNC", {
   configurable: false,
 });
 
+const getPrototypeOf = Object.getPrototypeOf;
+const hostFunctionPrototype = getPrototypeOf(internalFunction);
+const wrapperPrototype = internalFunction.prototype;
+const hasInstanceKey = Symbol.hasInstance;
+
+function instanceOf(value: any, ctor: any): boolean {
+  // Delegate custom constructors and overrides to the host, including accessor hooks.
+  if (ctor !== internalFunction || ctor.prototype !== wrapperPrototype ||
+      getPrototypeOf(ctor) !== hostFunctionPrototype ||
+      (hasInstanceKey && hasOwnProperty.call(ctor, hasInstanceKey))) {
+    return value instanceof ctor;
+  }
+  if (value === null || (typeof value !== "object" && typeof value !== "function")) {
+    return false;
+  }
+  for (let p = getPrototypeOf(value); p !== null; p = getPrototypeOf(p)) {
+    if (p === wrapperPrototype || p === hostFunctionPrototype) return true;
+  }
+  return false;
+}
+
 class Return {
   value: any;
   constructor(value: any) {
@@ -761,7 +782,7 @@ export class Interpreter {
         case "in":
           return leftValue in rightValue;
         case "instanceof":
-          return leftValue instanceof rightValue;
+          return instanceOf(leftValue, rightValue);
         default:
           throw this.createInternalThrowError(
             Messages.BinaryOperatorSyntaxError,
@@ -1418,7 +1439,6 @@ export class Interpreter {
   // var i;
   // var i=1;
   protected variableDeclarationHandler(node: ESTree.VariableDeclaration): BaseClosure {
-    let assignmentsClosure: BaseClosure;
     const assignments: Array<ESTree.AssignmentExpression> = [];
     for (let i = 0; i < node.declarations.length; i++) {
       const decl = node.declarations[i];
@@ -1433,19 +1453,20 @@ export class Interpreter {
       }
     }
 
-    if (assignments.length) {
-      assignmentsClosure = this.createClosure({
-        type: "BlockStatement",
-        body: assignments as unknown as ESTree.Statement[],
-      });
-    }
+    // Initializers are expressions. Discard their values without probing for control flow.
+    const initializers = assignments.map(assignment => this.createClosure(assignment));
 
     return () => {
-      if (assignmentsClosure) {
+      if (initializers.length) {
         const oldValue = this.isVarDeclMode;
         this.isVarDeclMode = true;
-        assignmentsClosure();
-        this.isVarDeclMode = oldValue;
+        try {
+          for (let i = 0; i < initializers.length; i++) {
+            initializers[i]();
+          }
+        } finally {
+          this.isVarDeclMode = oldValue;
+        }
       }
 
       return EmptyStatementReturn;

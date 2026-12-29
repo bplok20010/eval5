@@ -232,3 +232,64 @@ test("|", () => {
 	);
 	deepEqual(output, 2);
 });
+
+test("instanceof recognizes the built-in Function even through an alias", () => {
+	const result = evaluate(`
+		function f() {}
+		var F = Function;
+		[f instanceof Function, new Function("return 1") instanceof F,
+		 Math.abs instanceof F, {} instanceof F];
+	`);
+	expect(result).toEqual([true, true, true, false]);
+});
+
+test("instanceof respects a shadowed Function", () => {
+	expect(evaluate(`
+		function C() {}
+		(function (Function) {
+			return [C instanceof Function, new C() instanceof Function];
+		})(C);
+	`)).toEqual([false, true]);
+});
+
+test("instanceof Function recognizes objects inheriting from the exposed Function.prototype", () => {
+	expect(evaluate("Object.create(Function.prototype) instanceof Function;")).toBe(true);
+});
+
+test("instanceof Function returns false for primitives", () => {
+	expect(evaluate(`
+		[null instanceof Function, undefined instanceof Function,
+		 0 instanceof Function, "fn" instanceof Function, false instanceof Function];
+	`)).toEqual([false, false, false, false, false]);
+});
+
+test("instanceof Function does not call an overridden isPrototypeOf", () => {
+	const original = Object.prototype.isPrototypeOf;
+	let result;
+	try {
+		Object.prototype.isPrototypeOf = () => true;
+		result = evaluate("({}) instanceof Function;");
+	} finally {
+		Object.prototype.isPrototypeOf = original;
+	}
+	expect(result).toBe(false);
+});
+
+test("instanceof Function queries a proxy's prototype only once", () => {
+	const getPrototypeOf = jest.fn(() => null);
+	const value = new Proxy({}, { getPrototypeOf });
+	expect(evaluate("value instanceof Function;", { value })).toBe(false);
+	expect(getPrototypeOf).toHaveBeenCalledTimes(1);
+});
+
+test("instanceof respects a custom Symbol.hasInstance on the built-in Function", () => {
+	Object.defineProperty(Interpreter.Function, Symbol.hasInstance, {
+		configurable: true,
+		value: () => false,
+	});
+	try {
+		expect(evaluate("Math.abs instanceof Function;")).toBe(false);
+	} finally {
+		Reflect.deleteProperty(Interpreter.Function, Symbol.hasInstance);
+	}
+});

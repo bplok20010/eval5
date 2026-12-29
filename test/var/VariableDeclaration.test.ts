@@ -1,4 +1,4 @@
-import { evaluate } from "../../src";
+import { evaluate, Interpreter } from "../../src";
 
 test("VariableDeclaration-var1", () => {
 	const a = evaluate(
@@ -163,4 +163,39 @@ test("VariableDeclaration-var10", () => {
 	);
 
 	expect(a).toEqual(undefined);
+});
+
+test("variable initialization does not query a proxy's prototype before instanceof", () => {
+	const result = evaluate(`
+		var calls = 0;
+		var proxy = new Proxy({}, {
+			getPrototypeOf: function () {
+				return ++calls === 1 ? null : Object.getPrototypeOf(Math.abs);
+			}
+		});
+		[calls, proxy instanceof Function, calls];
+	`, Object.create(null));
+
+	expect(result).toEqual([0, false, 1]);
+});
+
+test("a throwing initializer stops later assignments and preserves the next expression", () => {
+	const result = evaluate(`
+		var log = [];
+		function fail() { throw 7; }
+		try {
+			var first = log.push(1), second = fail(), third = log.push(2);
+		} catch (e) {
+			log.push(e);
+		}
+		[log, first, typeof second, typeof third];
+	`, Object.create(null));
+
+	expect(result).toEqual([[1, 7], 1, "undefined", "undefined"]);
+});
+
+test("an interpreter can be reused after an initializer throws", () => {
+	const interpreter = new Interpreter(Object.create(null));
+	expect(() => interpreter.evaluate("var a = missing;")).toThrow(ReferenceError);
+	expect(interpreter.evaluate("40 + 2;")).toBe(42);
 });
