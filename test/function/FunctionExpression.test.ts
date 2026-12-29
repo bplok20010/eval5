@@ -523,3 +523,42 @@ test("function arguments reset without use strict", () => {
 
 	expect(a).toEqual([1, 2, 3]);
 });
+
+test("a non-callable method evaluates the receiver, key, getter and arguments in order", () => {
+	const result = evaluate(`
+		var log = [];
+		function receiver() {
+			log.push("receiver");
+			return { get f() { log.push("get"); return 0; } };
+		}
+		function key() { log.push("key"); return "f"; }
+		try { receiver()[key()](log.push(1), log.push(2)); }
+		catch (e) { log.push(e instanceof TypeError); }
+		log;
+	`);
+	expect(result).toEqual(["receiver", "key", "get", 1, 2, true]);
+});
+
+test("calling a non-function throws TypeError after evaluating arguments", () => {
+	const result = evaluate(`
+		var fn = 123, count = 0, error;
+		try { fn(count++); } catch (e) { error = e.name; }
+		[count, error];
+	`);
+	expect(result).toEqual([1, "TypeError"]);
+});
+
+test("an argument exception takes precedence over a non-callable target", () => {
+	expect(evaluate(`
+		function fail() { throw "argument"; }
+		try { ({}).missing(fail()); } catch (e) { e; }
+	`)).toBe("argument");
+});
+
+test("an unresolved function name still fails before its arguments", () => {
+	expect(evaluate(`
+		var count = 0, error;
+		try { missing(count++); } catch (e) { error = e.name; }
+		[count, error];
+	`)).toEqual([0, "ReferenceError"]);
+});

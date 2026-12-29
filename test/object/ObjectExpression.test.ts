@@ -141,3 +141,16 @@ var obj = {
 	);
 	deepEqual(a, ["v1", "v2", "v3"]);
 });
+
+test("duplicate object keys evaluate each initializer once in source order", () => {
+	expect(evaluate(`
+		var log = "";
+		var obj = { a: (log += "A"), b: (log += "B"), "a": (log += "C") };
+		[log, obj.a, obj.b];
+	`)).toEqual(["ABC", "ABC", "AB"]);
+});
+
+test("duplicate keys preserve earlier side effects even when the last value is constant", () => {
+	expect(evaluate("var count = 0; var obj = { a: count++, a: 100 }; [count, obj.a];"))
+		.toEqual([1, 100]);
+});

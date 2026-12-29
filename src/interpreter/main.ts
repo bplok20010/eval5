@@ -888,11 +888,6 @@ export class Interpreter {
 
   // var o = {a: 1, b: 's', get name(){}, set name(){}  ...}
   protected objectExpressionHandler(node: ESTree.ObjectExpression) {
-    const items: {
-      key: string;
-      property: ESTree.Property;
-    }[] = [];
-
     function getKey(keyNode: ESTree.Expression): string {
       if (keyNode.type === "Identifier") {
         // var o = {a:1}
@@ -913,7 +908,7 @@ export class Interpreter {
       };
     } = Object.create(null);
 
-    node.properties.forEach(property => {
+    const items = node.properties.map(property => {
       const kind = property.kind;
       const key = getKey(property.key);
 
@@ -923,10 +918,8 @@ export class Interpreter {
 
       properties[key][kind] = this.createClosure(property.value);
 
-      items.push({
-        key,
-        property,
-      });
+      // Capture this initializer before a later key replaces it. Accessor pairs share one entry.
+      return { key, property, kinds: properties[key] };
     });
 
     return () => {
@@ -934,9 +927,7 @@ export class Interpreter {
       const len = items.length;
 
       for (let i = 0; i < len; i++) {
-        const item = items[i];
-        const key = item.key;
-        const kinds = properties[key];
+        const { key, property, kinds } = items[i];
         const value = kinds.init ? kinds.init() : undefined;
         const getter = kinds.get ? kinds.get() : function () { };
         const setter = kinds.set ? kinds.set() : function (a: any) { };
@@ -950,7 +941,6 @@ export class Interpreter {
           };
           Object.defineProperty(result, key, descriptor);
         } else {
-          const property = item.property;
           const kind = property.kind;
           // set function.name
           // var d = { test(){} }
@@ -998,25 +988,24 @@ export class Interpreter {
   }
 
   protected createCallFunctionGetter(node: Node & { start?: number; end?: number }) {
+    const source = this.source;
+    // Resolve the callee now, but report a non-callable value only after argument evaluation.
+    const notCallable = () => {
+      const name = source.slice(node.start, node.end);
+      throw this.createInternalThrowError(Messages.NotCallableTypeError, name, node);
+    };
+
     switch (node.type) {
       case "MemberExpression":
         const objectGetter = this.createClosure(node.object);
         const keyGetter = this.createMemberKeyGetter(node);
-        const source = this.source;
 
         return () => {
           const obj = objectGetter();
           const key = keyGetter();
           const func = this.safeObjectGet(obj, key, node);
 
-          if (!func || !isFunction(func)) {
-            const name = source.slice(node.start, node.end);
-            throw this.createInternalThrowError(
-              Messages.FunctionUndefinedReferenceError,
-              name,
-              node
-            );
-          }
+          if (!isFunction(func)) return notCallable;
 
           // obj.eval = eval
           // obj.eval(...)
@@ -1059,29 +1048,17 @@ export class Interpreter {
         // test() or (0,test)() or a[1]() ...
         const closure = this.createClosure(node);
         return () => {
-          let name: string = "";
-          if (node.type === "Identifier") {
-            name = node.name;
-          }
-          // const name: string = (<ESTree.Identifier>node).name;
           const func = closure();
-
-          if (!func || !isFunction(func)) {
-            throw this.createInternalThrowError(
-              Messages.FunctionUndefinedReferenceError,
-              name,
-              node
-            );
-          }
+          if (!isFunction(func)) return notCallable;
 
           // https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/eval
           // var eval = eval;
           // function test(){
           //    eval(...); //note: use local scope in eval5，but in Browser is use global scope
           // }
-          if (node.type === "Identifier" && func.__IS_EVAL_FUNC && name === "eval") {
+          if (node.type === "Identifier" && node.name === "eval" && func.__IS_EVAL_FUNC) {
             return (code?: string) => {
-              const scope = this.getScopeFromName(name, this.getCurrentScope());
+              const scope = this.getIdentifierScope(node);
               const useGlobalScope =
                 scope.name === SuperScopeName ||
                 // !scope.parent || // super scope

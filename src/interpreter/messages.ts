@@ -41,7 +41,7 @@ export const Messages: Messages = {
 	VariableTypeSyntaxError: [1008, "Unknown variable type: %0", InterruptThrowReferenceError],
 	ParamTypeSyntaxError: [1009, "Unknown param type: %0", InterruptThrowReferenceError],
 	AssignmentTypeSyntaxError: [1010, "Unknown assignment type: %0", InterruptThrowReferenceError],
-	FunctionUndefinedReferenceError: [2001, "%0 is not a function", ThrowReferenceError],
+	NotCallableTypeError: [2001, "%0 is not a function", ThrowTypeError],
 	VariableUndefinedReferenceError: [2002, "%0 is not defined", ThrowReferenceError],
 	IsNotConstructor: [2003, "%0 is not a constructor", ThrowTypeError],
 };
