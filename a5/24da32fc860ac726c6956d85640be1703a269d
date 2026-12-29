@@ -1,0 +1,26 @@
+src/interpreter/main.ts
+  s_c8285931e86fe0::t_e53b74f7899521 1456-1457,1460,1463-1469
+  s_c8285931e86fe0::t_80a31c9c3bc5e2 177-197,785
+test/binary-expression/BinaryExpression.test.ts
+  s_c8285931e86fe0::t_06faae2655c808 258-295
+  s_c8285931e86fe0::t_822ff1c375d126 254-257
+  s_c8285931e86fe0::t_fbd48a59890787 235-253
+test/var/VariableDeclaration.test.ts
+  s_c8285931e86fe0::t_b3605e2f994dea 1,167-201
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a524da32fc860ac726c6956d85640be1703a269d",
+  "prompts": {},
+  "sessions": {
+    "s_c8285931e86fe0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c050-4193-7390-be67-c55d79c176c5",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "bplok20010 <nobo.zhou@foxmail.com>"
+    }
+  }
+}
