@@ -5321,7 +5321,7 @@
 	    VariableTypeSyntaxError: [1008, "Unknown variable type: %0", InterruptThrowReferenceError],
 	    ParamTypeSyntaxError: [1009, "Unknown param type: %0", InterruptThrowReferenceError],
 	    AssignmentTypeSyntaxError: [1010, "Unknown assignment type: %0", InterruptThrowReferenceError],
-	    FunctionUndefinedReferenceError: [2001, "%0 is not a function", ThrowReferenceError],
+	    NotCallableTypeError: [2001, "%0 is not a function", ThrowTypeError],
 	    VariableUndefinedReferenceError: [2002, "%0 is not defined", ThrowReferenceError],
 	    IsNotConstructor: [2003, "%0 is not a constructor", ThrowTypeError],
 	};
@@ -5350,7 +5350,7 @@
 	main.Interpreter = void 0;
 	var acorn_1 = require$$0;
 	var messages_1 = messages;
-	var version = "1.4.9";
+	var version = "1.4.10";
 	function defineFunctionName(func, name) {
 	    Object.defineProperty(func, "name", {
 	        value: name,
@@ -5449,6 +5449,26 @@
 	    enumerable: false,
 	    configurable: false,
 	});
+	var getPrototypeOf = Object.getPrototypeOf;
+	var hostFunctionPrototype = getPrototypeOf(internalFunction);
+	var wrapperPrototype = internalFunction.prototype;
+	var hasInstanceKey = Symbol.hasInstance;
+	function instanceOf(value, ctor) {
+	    // Delegate custom constructors and overrides to the host, including accessor hooks.
+	    if (ctor !== internalFunction || ctor.prototype !== wrapperPrototype ||
+	        getPrototypeOf(ctor) !== hostFunctionPrototype ||
+	        (hasInstanceKey && hasOwnProperty.call(ctor, hasInstanceKey))) {
+	        return value instanceof ctor;
+	    }
+	    if (value === null || (typeof value !== "object" && typeof value !== "function")) {
+	        return false;
+	    }
+	    for (var p = getPrototypeOf(value); p !== null; p = getPrototypeOf(p)) {
+	        if (p === wrapperPrototype || p === hostFunctionPrototype)
+	            return true;
+	    }
+	    return false;
+	}
 	var Return = /** @class */ (function () {
 	    function Return(value) {
 	        this.value = value;
@@ -5926,7 +5946,7 @@
 	                case "in":
 	                    return leftValue in rightValue;
 	                case "instanceof":
-	                    return leftValue instanceof rightValue;
+	                    return instanceOf(leftValue, rightValue);
 	                default:
 	                    throw _this.createInternalThrowError(messages_1.Messages.BinaryOperatorSyntaxError, node.operator, node);
 	            }
@@ -6027,7 +6047,6 @@
 	    // var o = {a: 1, b: 's', get name(){}, set name(){}  ...}
 	    Interpreter.prototype.objectExpressionHandler = function (node) {
 	        var _this = this;
-	        var items = [];
 	        function getKey(keyNode) {
 	            if (keyNode.type === "Identifier") {
 	                // var o = {a:1}
@@ -6043,25 +6062,21 @@
 	        }
 	        // collect value, getter, and/or setter.
 	        var properties = Object.create(null);
-	        node.properties.forEach(function (property) {
+	        var items = node.properties.map(function (property) {
 	            var kind = property.kind;
 	            var key = getKey(property.key);
 	            if (!properties[key] || kind === "init") {
 	                properties[key] = {};
 	            }
 	            properties[key][kind] = _this.createClosure(property.value);
-	            items.push({
-	                key: key,
-	                property: property,
-	            });
+	            // Capture this initializer before a later key replaces it. Accessor pairs share one entry.
+	            return { key: key, property: property, kinds: properties[key] };
 	        });
 	        return function () {
 	            var result = {};
 	            var len = items.length;
 	            for (var i = 0; i < len; i++) {
-	                var item = items[i];
-	                var key = item.key;
-	                var kinds = properties[key];
+	                var _a = items[i], key = _a.key, property = _a.property, kinds = _a.kinds;
 	                var value = kinds.init ? kinds.init() : undefined;
 	                var getter = kinds.get ? kinds.get() : function () { };
 	                var setter = kinds.set ? kinds.set() : function (a) { };
@@ -6075,7 +6090,6 @@
 	                    Object.defineProperty(result, key, descriptor);
 	                }
 	                else {
-	                    var property = item.property;
 	                    var kind = property.kind;
 	                    // set function.name
 	                    // var d = { test(){} }
@@ -6116,19 +6130,22 @@
 	    };
 	    Interpreter.prototype.createCallFunctionGetter = function (node) {
 	        var _this = this;
+	        var source = this.source;
+	        // Resolve the callee now, but report a non-callable value only after argument evaluation.
+	        var notCallable = function () {
+	            var name = source.slice(node.start, node.end);
+	            throw _this.createInternalThrowError(messages_1.Messages.NotCallableTypeError, name, node);
+	        };
 	        switch (node.type) {
 	            case "MemberExpression":
 	                var objectGetter_3 = this.createClosure(node.object);
 	                var keyGetter_1 = this.createMemberKeyGetter(node);
-	                var source_1 = this.source;
 	                return function () {
 	                    var obj = objectGetter_3();
 	                    var key = keyGetter_1();
 	                    var func = _this.safeObjectGet(obj, key, node);
-	                    if (!func || !isFunction(func)) {
-	                        var name_1 = source_1.slice(node.start, node.end);
-	                        throw _this.createInternalThrowError(messages_1.Messages.FunctionUndefinedReferenceError, name_1, node);
-	                    }
+	                    if (!isFunction(func))
+	                        return notCallable;
 	                    // obj.eval = eval
 	                    // obj.eval(...)
 	                    if (func.__IS_EVAL_FUNC) {
@@ -6165,23 +6182,17 @@
 	                // test() or (0,test)() or a[1]() ...
 	                var closure_1 = this.createClosure(node);
 	                return function () {
-	                    var name = "";
-	                    if (node.type === "Identifier") {
-	                        name = node.name;
-	                    }
-	                    // const name: string = (<ESTree.Identifier>node).name;
 	                    var func = closure_1();
-	                    if (!func || !isFunction(func)) {
-	                        throw _this.createInternalThrowError(messages_1.Messages.FunctionUndefinedReferenceError, name, node);
-	                    }
+	                    if (!isFunction(func))
+	                        return notCallable;
 	                    // https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/eval
 	                    // var eval = eval;
 	                    // function test(){
 	                    //    eval(...); //note: use local scope in eval5，but in Browser is use global scope
 	                    // }
-	                    if (node.type === "Identifier" && func.__IS_EVAL_FUNC && name === "eval") {
+	                    if (node.type === "Identifier" && node.name === "eval" && func.__IS_EVAL_FUNC) {
 	                        return function (code) {
-	                            var scope = _this.getScopeFromName(name, _this.getCurrentScope());
+	                            var scope = _this.getIdentifierScope(node);
 	                            var useGlobalScope = scope.name === SuperScopeName ||
 	                                // !scope.parent || // super scope
 	                                scope.name === GlobalScopeName ||
@@ -6331,8 +6342,8 @@
 	            var construct = expression();
 	            if (!isFunction(construct) || construct.__IS_EVAL_FUNC) {
 	                var callee = node.callee;
-	                var name_2 = source.slice(callee.start, callee.end);
-	                throw _this.createInternalThrowError(messages_1.Messages.IsNotConstructor, name_2, node);
+	                var name_1 = source.slice(callee.start, callee.end);
+	                throw _this.createInternalThrowError(messages_1.Messages.IsNotConstructor, name_1, node);
 	            }
 	            // new Function(...)
 	            if (construct.__IS_FUNCTION_FUNC) {
@@ -6479,7 +6490,6 @@
 	    // var i=1;
 	    Interpreter.prototype.variableDeclarationHandler = function (node) {
 	        var _this = this;
-	        var assignmentsClosure;
 	        var assignments = [];
 	        for (var i = 0; i < node.declarations.length; i++) {
 	            var decl = node.declarations[i];
@@ -6493,18 +6503,20 @@
 	                });
 	            }
 	        }
-	        if (assignments.length) {
-	            assignmentsClosure = this.createClosure({
-	                type: "BlockStatement",
-	                body: assignments,
-	            });
-	        }
+	        // Initializers are expressions. Discard their values without probing for control flow.
+	        var initializers = assignments.map(function (assignment) { return _this.createClosure(assignment); });
 	        return function () {
-	            if (assignmentsClosure) {
+	            if (initializers.length) {
 	                var oldValue = _this.isVarDeclMode;
 	                _this.isVarDeclMode = true;
-	                assignmentsClosure();
-	                _this.isVarDeclMode = oldValue;
+	                try {
+	                    for (var i = 0; i < initializers.length; i++) {
+	                        initializers[i]();
+	                    }
+	                }
+	                finally {
+	                    _this.isVarDeclMode = oldValue;
+	                }
 	            }
 	            return EmptyStatementReturn;
 	        };
