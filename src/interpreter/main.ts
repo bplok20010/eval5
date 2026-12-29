@@ -194,6 +194,17 @@ class ContinueLabel {
     this.value = value;
   }
 }
+
+function isControlFlow(value: any): boolean {
+  return (
+    value instanceof Return ||
+    value instanceof BreakLabel ||
+    value instanceof ContinueLabel ||
+    value === Break ||
+    value === Continue
+  );
+}
+
 /**
  * scope chain
  *
@@ -1494,13 +1505,7 @@ export class Interpreter {
 
         // BlockStatement: break label;  continue label; for(){ break ... }
         // ReturnStatement: return xx;
-        if (
-          result instanceof Return ||
-          result instanceof BreakLabel ||
-          result instanceof ContinueLabel ||
-          result === Break ||
-          result === Continue
-        ) {
+        if (isControlFlow(result)) {
           break;
         }
       }
@@ -1719,8 +1724,7 @@ export class Interpreter {
       const labelStack = currentScope.labelStack.concat([]);
       const callStack: string[] = this.callStack.concat([]);
       let result: any = EmptyStatementReturn;
-      let finalReturn: any;
-      let throwError: any;
+      let pendingThrow: { value: any } | undefined;
 
       const reset = () => {
         this.setCurrentScope(currentScope); //reset scope
@@ -1729,80 +1733,37 @@ export class Interpreter {
         this.callStack = callStack; //reset call stack
       };
 
-      /**
-       * try{...}catch(e){...}finally{...} execution sequence:
-       * try stmt
-       * try throw
-       * catch stmt (if)
-       * finally stmt
-       *
-       * finally throw or finally return
-       * catch throw or catch return
-       * try return
-       */
-
       try {
         result = this.setValue(blockClosure());
-        if (result instanceof Return) {
-          finalReturn = result;
-        }
       } catch (err) {
         reset();
-
-        if (this.isInterruptThrow(err)) {
-          throw err;
-        }
+        if (this.isInterruptThrow(err)) throw err;
 
         if (handlerClosure) {
           try {
             result = this.setValue(handlerClosure(err));
-            if (result instanceof Return) {
-              finalReturn = result;
-            }
           } catch (err) {
             reset();
-
-            if (this.isInterruptThrow(err)) {
-              throw err;
-            }
-
-            // save catch throw error
-            throwError = err;
+            if (this.isInterruptThrow(err)) throw err;
+            pendingThrow = { value: err };
           }
+        } else {
+          pendingThrow = { value: err };
         }
       }
-      // finally {
+
+      // Only abrupt completion of finally replaces the try or catch completion.
       if (finalizerClosure) {
         try {
-          //do not save finally result
-          result = finalizerClosure();
-          if (result instanceof Return) {
-            finalReturn = result;
-          }
-          // finalReturn = finalizerClosure();
+          const finalResult = finalizerClosure();
+          if (isControlFlow(finalResult)) return finalResult;
         } catch (err) {
           reset();
-
-          if (this.isInterruptThrow(err)) {
-            throw err;
-          }
-
-          // save finally throw error
-          throwError = err;
+          throw err;
         }
-
-        // if (finalReturn instanceof Return) {
-        // 	result = finalReturn;
-        // }
-      }
-      // }
-
-      if (throwError) throw throwError;
-
-      if (finalReturn) {
-        return finalReturn;
       }
 
+      if (pendingThrow) throw pendingThrow.value;
       return result;
     };
   }
