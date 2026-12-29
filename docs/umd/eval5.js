@@ -5350,7 +5350,7 @@
 	main.Interpreter = void 0;
 	var acorn_1 = require$$0;
 	var messages_1 = messages;
-	var version = "%VERSION%";
+	var version = "1.4.9";
 	function defineFunctionName(func, name) {
 	    Object.defineProperty(func, "name", {
 	        value: name,
@@ -5467,6 +5467,13 @@
 	    }
 	    return ContinueLabel;
 	}());
+	function isControlFlow(value) {
+	    return (value instanceof Return ||
+	        value instanceof BreakLabel ||
+	        value instanceof ContinueLabel ||
+	        value === Break ||
+	        value === Continue);
+	}
 	/**
 	 * scope chain
 	 *
@@ -5558,7 +5565,7 @@
 	if (typeof Reflect !== "undefined") {
 	    BuildInObjects.Reflect = Reflect;
 	}
-	var Interpreter = main.Interpreter = /** @class */ (function () {
+	var Interpreter = /** @class */ (function () {
 	    function Interpreter(context, options) {
 	        if (context === void 0) { context = Interpreter.global; }
 	        if (options === void 0) { options = {}; }
@@ -6406,39 +6413,39 @@
 	        return function () {
 	            var data = dataGetter();
 	            var name = nameGetter();
-	            var rightValue = rightValueGetter();
 	            if (node.operator !== "=") {
 	                // if a is undefined
 	                // a += 1
 	                _this.assertVariable(data, name, node);
 	            }
+	            // Let each operator read the target before evaluating its right side.
 	            switch (node.operator) {
 	                case "=":
-	                    return (data[name] = rightValue);
+	                    return (data[name] = rightValueGetter());
 	                case "+=":
-	                    return (data[name] += rightValue);
+	                    return (data[name] += rightValueGetter());
 	                case "-=":
-	                    return (data[name] -= rightValue);
+	                    return (data[name] -= rightValueGetter());
 	                case "*=":
-	                    return (data[name] *= rightValue);
+	                    return (data[name] *= rightValueGetter());
 	                case "**=":
-	                    return (data[name] = Math.pow(data[name], rightValue));
+	                    return (data[name] = Math.pow(data[name], rightValueGetter()));
 	                case "/=":
-	                    return (data[name] /= rightValue);
+	                    return (data[name] /= rightValueGetter());
 	                case "%=":
-	                    return (data[name] %= rightValue);
+	                    return (data[name] %= rightValueGetter());
 	                case "<<=":
-	                    return (data[name] <<= rightValue);
+	                    return (data[name] <<= rightValueGetter());
 	                case ">>=":
-	                    return (data[name] >>= rightValue);
+	                    return (data[name] >>= rightValueGetter());
 	                case ">>>=":
-	                    return (data[name] >>>= rightValue);
+	                    return (data[name] >>>= rightValueGetter());
 	                case "&=":
-	                    return (data[name] &= rightValue);
+	                    return (data[name] &= rightValueGetter());
 	                case "^=":
-	                    return (data[name] ^= rightValue);
+	                    return (data[name] ^= rightValueGetter());
 	                case "|=":
-	                    return (data[name] |= rightValue);
+	                    return (data[name] |= rightValueGetter());
 	                default:
 	                    throw _this.createInternalThrowError(messages_1.Messages.AssignmentExpressionSyntaxError, node.type, node);
 	            }
@@ -6528,11 +6535,7 @@
 	                result = ret;
 	                // BlockStatement: break label;  continue label; for(){ break ... }
 	                // ReturnStatement: return xx;
-	                if (result instanceof Return ||
-	                    result instanceof BreakLabel ||
-	                    result instanceof ContinueLabel ||
-	                    result === Break ||
-	                    result === Continue) {
+	                if (isControlFlow(result)) {
 	                    break;
 	                }
 	            }
@@ -6715,81 +6718,49 @@
 	            var labelStack = currentScope.labelStack.concat([]);
 	            var callStack = _this.callStack.concat([]);
 	            var result = EmptyStatementReturn;
-	            var finalReturn;
-	            var throwError;
+	            var pendingThrow;
 	            var reset = function () {
 	                _this.setCurrentScope(currentScope); //reset scope
 	                _this.setCurrentContext(currentContext); //reset context
 	                currentScope.labelStack = labelStack; //reset label stack
 	                _this.callStack = callStack; //reset call stack
 	            };
-	            /**
-	             * try{...}catch(e){...}finally{...} execution sequence:
-	             * try stmt
-	             * try throw
-	             * catch stmt (if)
-	             * finally stmt
-	             *
-	             * finally throw or finally return
-	             * catch throw or catch return
-	             * try return
-	             */
 	            try {
 	                result = _this.setValue(blockClosure());
-	                if (result instanceof Return) {
-	                    finalReturn = result;
-	                }
 	            }
 	            catch (err) {
 	                reset();
-	                if (_this.isInterruptThrow(err)) {
+	                if (_this.isInterruptThrow(err))
 	                    throw err;
-	                }
 	                if (handlerClosure) {
 	                    try {
 	                        result = _this.setValue(handlerClosure(err));
-	                        if (result instanceof Return) {
-	                            finalReturn = result;
-	                        }
 	                    }
 	                    catch (err) {
 	                        reset();
-	                        if (_this.isInterruptThrow(err)) {
+	                        if (_this.isInterruptThrow(err))
 	                            throw err;
-	                        }
-	                        // save catch throw error
-	                        throwError = err;
+	                        pendingThrow = { value: err };
 	                    }
 	                }
+	                else {
+	                    pendingThrow = { value: err };
+	                }
 	            }
-	            // finally {
+	            // Only abrupt completion of finally replaces the try or catch completion.
 	            if (finalizerClosure) {
 	                try {
-	                    //do not save finally result
-	                    result = finalizerClosure();
-	                    if (result instanceof Return) {
-	                        finalReturn = result;
-	                    }
-	                    // finalReturn = finalizerClosure();
+	                    var finalResult = finalizerClosure();
+	                    if (isControlFlow(finalResult))
+	                        return finalResult;
 	                }
 	                catch (err) {
 	                    reset();
-	                    if (_this.isInterruptThrow(err)) {
-	                        throw err;
-	                    }
-	                    // save finally throw error
-	                    throwError = err;
+	                    throw err;
 	                }
-	                // if (finalReturn instanceof Return) {
-	                // 	result = finalReturn;
-	                // }
 	            }
-	            // }
-	            if (throwError)
-	                throw throwError;
-	            if (finalReturn) {
-	                return finalReturn;
-	            }
+	            if (pendingThrow)
+	                throw pendingThrow.value;
 	            return result;
 	        };
 	    };
@@ -7030,11 +7001,15 @@
 	    Interpreter.global = Object.create(null);
 	    return Interpreter;
 	}());
+	main.Interpreter = Interpreter;
 
 	var vm = {};
 
 	Object.defineProperty(vm, "__esModule", { value: true });
-	vm.Script = vm.runInNewContext = vm.runInContext = vm.compileFunction = vm.createContext = void 0;
+	vm.Script = vm.runInNewContext = void 0;
+	vm.createContext = createContext;
+	vm.compileFunction = compileFunction;
+	vm.runInContext = runInContext;
 	var main_1 = main;
 	// TODO:
 	// add tests
@@ -7042,7 +7017,6 @@
 	    if (ctx === void 0) { ctx = Object.create(null); }
 	    return ctx;
 	}
-	vm.createContext = createContext;
 	function compileFunction(code, params, options) {
 	    if (params === void 0) { params = []; }
 	    if (options === void 0) { options = {}; }
@@ -7057,12 +7031,10 @@
 	    });
 	    return interpreter.evaluate(wrapCode);
 	}
-	vm.compileFunction = compileFunction;
 	function runInContext(code, ctx, options) {
 	    var interpreter = new main_1.Interpreter(ctx, options);
 	    return interpreter.evaluate(code);
 	}
-	vm.runInContext = runInContext;
 	vm.runInNewContext = runInContext;
 	var Script = /** @class */ (function () {
 	    function Script(code) {
@@ -7089,6 +7061,7 @@
 	var _Function = {};
 
 	Object.defineProperty(_Function, "__esModule", { value: true });
+	_Function.default = default_1;
 	var vm_1 = vm;
 	function default_1() {
 	    var args = [];
@@ -7098,7 +7071,6 @@
 	    var code = args.pop();
 	    return (0, vm_1.compileFunction)(code || "", args);
 	}
-	_Function.default = default_1;
 
 	(function (exports) {
 		Object.defineProperty(exports, "__esModule", { value: true });

@@ -1,13 +1,13 @@
 {
 	"name": "eval5",
-	"version": "1.4.8",
+	"version": "1.4.9",
 	"description": "A JavaScript interpreter written in JavaScript",
 	"main": "./dist/cjs/index.js",
 	"module": "./dist/esm/index.js",
 	"types": "./lib/index.d.ts",
 	"scripts": {
 		"start": "tsc -w",
-		"build": "run-s clear build:* bundle:dev bundle:version bundle:prod bundle:banner",
+		"build": "run-s clear build:* bundle:version bundle:dev bundle:prod bundle:banner",
 		"build:lib": "tsc",
 		"build:cjs": "tsc --module commonjs --target ES5 --outDir dist/cjs --declaration false",
 		"build:esm": "tsc --module esnext --target ES6 --outDir dist/esm --declaration false",
