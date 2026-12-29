@@ -1,0 +1,27 @@
+docs/umd/eval5.js
+  s_c8285931e86fe0::t_491ed29007afa9 5324,5353,5452-5471,5949,6065,6072-6073,6079,6133-6138,6147-6148,6186-6187,6193,6195,6345-6346,6506-6507,6509,6512-6519
+docs/umd/eval5.min.js
+  s_c8285931e86fe0::t_4994a88778f2b2 2,6
+package.json
+  s_c8285931e86fe0::t_32c5bdd568770d 3
+umd/eval5.js
+  s_c8285931e86fe0::t_94b679a414bf94 5324,5353,5452-5471,5949,6065,6072-6073,6079,6133-6138,6147-6148,6186-6187,6193,6195,6345-6346,6506-6507,6509,6512-6519
+umd/eval5.min.js
+  s_c8285931e86fe0::t_95ec8e4f24f6ad 2,6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "1f9ffcabc9e807119eee2ec4eaf8c5e318352f6e",
+  "prompts": {},
+  "sessions": {
+    "s_c8285931e86fe0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c050-4193-7390-be67-c55d79c176c5",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "bplok20010 <nobo.zhou@foxmail.com>"
+    }
+  }
+}
