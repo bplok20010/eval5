@@ -1,0 +1,26 @@
+src/interpreter/messages.ts
+  s_c8285931e86fe0::t_d7c08f5decfe3f 44
+src/interpreter/main.ts
+  s_c8285931e86fe0::t_d7c08f5decfe3f 921-922,930,991-997,1008,1052
+  s_c8285931e86fe0::t_0f899aad6e12b9 911,1059,1061
+test/object/ObjectExpression.test.ts
+  s_c8285931e86fe0::t_fbd48a59890787 144-156
+test/function/FunctionExpression.test.ts
+  s_c8285931e86fe0::t_fbd48a59890787 526-564
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "83a55a7a3fd6427f95caecd086bb2d184b3f1aa1",
+  "prompts": {},
+  "sessions": {
+    "s_c8285931e86fe0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c050-4193-7390-be67-c55d79c176c5",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "bplok20010 <nobo.zhou@foxmail.com>"
+    }
+  }
+}
