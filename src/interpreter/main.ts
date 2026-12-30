@@ -1814,15 +1814,20 @@ export class Interpreter {
       for (let j = 0; j < 2; j++) {
         for (let i = start; i < caseClosures.length; i++) {
           const item = caseClosures[i]();
-          const test = item.testClosure();
 
-          if (!hasDefaultCase && test === DefaultCase) {
-            hasDefaultCase = true
-            start = i
+          // the tests after the matching case are not evaluated
+          if (!match) {
+            const test = item.testClosure();
+
+            if (!hasDefaultCase && test === DefaultCase) {
+              hasDefaultCase = true
+              start = i
+            }
+
+            match = test === value;
           }
 
-          if (match || test === value) {
-            match = true;
+          if (match) {
             ret = this.setValue(item.bodyClosure());
 
             // notice: never return Break!
