@@ -1768,29 +1768,29 @@ export class Interpreter {
   // ... catch(e){...}
   protected catchClauseHandler(node: ESTree.CatchClause): (e: Error) => any {
     const paramNameGetter = this.createParamNameGetter(node.param);
+    // functions declared in the block can use "e"
+    const oldDeclFuncs = this.collectDeclFuncs;
+    const declFuncs: CollectDeclarations = (this.collectDeclFuncs = Object.create(null));
     const bodyClosure = this.createClosure(node.body);
+    this.collectDeclFuncs = oldDeclFuncs;
+    for (let name in declFuncs) {
+      this.funcDeclaration(name, declFuncs[name]!);
+    }
 
     return (e: Error) => {
-      let result: any;
       const currentScope = this.getCurrentScope();
-      const scopeData = currentScope.data;
-      // get param name "e"
-      const paramName = paramNameGetter();
-      const isInScope: boolean = hasOwnProperty.call(scopeData, paramName); //paramName in scopeData;
-      // save "e"
-      const oldValue = scopeData[paramName];
-      // add "e" to scope
-      scopeData[paramName] = e;
-      // run
-      result = bodyClosure();
+      // "e" has its own scope, so closures created in the block keep it
+      // and a variable with the same name is not changed
+      const catchScope = createScope(currentScope, "CatchScope");
+      catchScope.data[paramNameGetter()] = e;
 
-      // reset "e"
-      if (isInScope) {
-        scopeData[paramName] = oldValue;
-      } else {
-        //unset
-        delete scopeData[paramName];
-      }
+      this.setCurrentScope(catchScope);
+      this.addDeclarationsToScope({}, declFuncs, catchScope);
+
+      // if this throws, tryStatementHandler resets the scope
+      const result = bodyClosure();
+
+      this.setCurrentScope(currentScope);
 
       return result;
     };
