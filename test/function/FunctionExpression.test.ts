@@ -562,3 +562,39 @@ test("an unresolved function name still fails before its arguments", () => {
 		[count, error];
 	`)).toEqual([0, "ReferenceError"]);
 });
+
+test("function can replace the variable it is stored in", () => {
+	const r = evaluate(`
+var s = [];
+function a() { s.push("a"); a = function () { s.push("a2"); }; }
+var b = function () { s.push("b"); b = function () { s.push("b2"); }; };
+a(); a(); b(); b();
+(function () {
+  function c() { c = 1; }
+  c();
+  s.push(c);
+})();
+s;
+`);
+
+	deepEqual(r, ["a", "a2", "b", "b2", 1]);
+});
+
+test("function names, params and declarations with the same name", () => {
+	const r = evaluate(`
+[
+  (function (p) { function p() {} return typeof p; })(1),
+  (function (p) { var p; return p; })(1),
+  (function (p) { var p = 2; function p() {} return p; })(1),
+  (function f() { return typeof f; })(),
+  (function f(f) { return f; })(3),
+  (function f() { var f; return typeof f; })(),
+  (function f() { function f() { return 4; } return f(); })(),
+  (function f(n) { return n ? n * f(n - 1) : 1; })(4),
+  (function () { function arguments() {} return typeof arguments; })(),
+  (function () { var arguments; return arguments.length; })(1, 2)
+];
+`);
+
+	deepEqual(r, ["function", 1, 2, "function", 3, "undefined", 4, 24, "function", 2]);
+});
