@@ -138,3 +138,30 @@ triggerCount
 	);
 	expect(v).toBe(6);
 });
+
+test("delete a variable", () => {
+	const r = evaluate(`
+var a = 1;
+function f(p) {
+  var v = 2;
+  return [delete p, p, delete v, v, delete arguments, arguments.length];
+}
+b = 3;
+[delete a, a, delete f, typeof f, delete b, typeof b, delete notDefined].concat(f(4));
+`, {});
+
+	deepEqual(r, [
+		false, 1, false, "function", true, "undefined", true,
+		false, 4, false, 2, false, 1
+	]);
+});
+
+test("delete the result of an expression", () => {
+	const r = evaluate(`
+var o = { a: 1 }, n = 0;
+function f() { n++; return o; }
+[delete f(), delete (0, o.a), delete 5, delete null, n, o.a, delete f().a, n, o.a];
+`);
+
+	deepEqual(r, [true, true, true, true, 1, 1, true, 2, undefined]);
+});
