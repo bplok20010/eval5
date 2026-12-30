@@ -324,3 +324,69 @@ test("an abrupt finally overrides a pending throw or return", () => {
 		try { f(); } catch (e) { e; }
 	`), 0);
 });
+
+test("catch param is kept by closures", () => {
+	const r = evaluate(`
+var fns = [];
+for (var i = 0; i < 2; i++) {
+  try {
+    throw i;
+  } catch (e) {
+    fns.push(function () { return e; });
+    fns.push(function () { return e += 10; });
+  }
+}
+[fns[0](), fns[2](), fns[1](), fns[0](), fns[2](), typeof e];
+`);
+
+	deepEqual(r, [0, 1, 10, 10, 1, "undefined"]);
+});
+
+test("catch param does not change an outer variable", () => {
+	const r = evaluate(`
+var e = "outer", result = [];
+try {
+  try {
+    throw 1;
+  } catch (e) {
+    e = 2;
+    result.push(e);
+    throw 3;
+  }
+} catch (x) {
+  result.push(x, e);
+}
+function f(e) {
+  for (;;) {
+    try {
+      throw 4;
+    } catch (e) {
+      break;
+    }
+  }
+  return e;
+}
+result.push(f(5), e);
+result;
+`);
+
+	deepEqual(r, [2, 3, "outer", 5, "outer"]);
+});
+
+test("declarations in a catch block", () => {
+	const r = evaluate(`
+(function () {
+  try {
+    throw 1;
+  } catch (e) {
+    var b = f();
+    var e = 2;
+    var a = f();
+    function f() { return e; }
+  }
+  return [b, a, e, typeof f];
+})();
+`);
+
+	deepEqual(r, [1, 2, undefined, "function"]);
+});
