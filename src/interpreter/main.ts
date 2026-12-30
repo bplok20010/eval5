@@ -243,6 +243,10 @@ class Scope {
   readonly parent: Scope | null;
   readonly data: ScopeData;
   labelStack: string[];
+  // names created by var and function declarations, "delete" keeps them
+  readonly declared: { [name: string]: true } = Object.create(null);
+  // created for a function call: nothing in it can be deleted
+  isLocal: boolean = false;
   constructor(data: ScopeData, parent: Scope | null = null, name?: string | Symbol) {
     this.name = name;
     this.parent = parent;
@@ -254,7 +258,9 @@ class Scope {
 function noop() { }
 
 function createScope(parent: Scope | null = null, name?: string): Scope {
-  return new Scope(Object.create(null), parent, name);
+  const scope = new Scope(Object.create(null), parent, name);
+  scope.isLocal = true;
+  return scope;
 }
 
 function createRootContext(data: Context): Context {
@@ -827,6 +833,31 @@ export class Interpreter {
   protected unaryExpressionHandler(node: ESTree.UnaryExpression): BaseClosure {
     switch (node.operator) {
       case "delete":
+        if (node.argument.type === "Identifier") {
+          const name = node.argument.name;
+
+          return () => {
+            const scope = this.getScopeFromName(name, this.getCurrentScope());
+
+            // variables, functions, params and "arguments" can not be deleted
+            if (scope.declared[name] || scope.isLocal) {
+              return false;
+            }
+
+            return delete scope.data[name];
+          };
+        }
+
+        // delete f() // true
+        if (node.argument.type !== "MemberExpression") {
+          const operand = this.createClosure(node.argument);
+
+          return () => {
+            operand();
+            return true;
+          };
+        }
+
         const objectGetter = this.createObjectGetter(node.argument);
         const nameGetter = this.createNameGetter(node.argument);
 
@@ -1975,11 +2006,13 @@ export class Interpreter {
     for (let key in declFuncs) {
       const value = declFuncs[key];
       scopeData[key] = value ? value() : value;
+      scope.declared[key] = true;
     }
 
     for (let key in declVars) {
       if (!(key in scopeData)) {
         scopeData[key] = void 0;
+        scope.declared[key] = true;
       }
     }
   }
