@@ -252,4 +252,35 @@ var s = [];
   deepEqual(r, [4]);
 });
 
+test("SwitchStatement does not evaluate the cases after a match", () => {
+  const r = evaluate(`
+    var s = [];
+    function t(v) {
+      s.push("test " + v);
+      return v;
+    }
+    function run(v) {
+      switch (v) {
+        case t(1):
+          s.push(1);
+        case t(2):
+          s.push(2);
+          break;
+        default:
+          s.push("default");
+        case t(3):
+          s.push(3);
+      }
+    }
+    run(1);
+    s.push("-");
+    run(4);
+    s;
+  `);
 
+  deepEqual(r, [
+    "test 1", 1, 2,
+    "-",
+    "test 1", "test 2", "test 3", "default", 3
+  ]);
+});
