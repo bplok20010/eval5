@@ -1161,6 +1161,12 @@ export class Interpreter {
     this.collectDeclVars = Object.create(null);
     this.collectDeclFuncs = Object.create(null);
     const name = node.id ? node.id.name : ""; /**anonymous*/
+    // Only the name written in a function expression is a variable inside of it.
+    // In a function declaration, or in `a = function(){}`, the name is a variable outside.
+    const hasOwnNameBinding =
+      node.type === "FunctionExpression" &&
+      !!node.id &&
+      !(node.id as ESTree.Identifier & { isInferred?: boolean }).isInferred;
     const paramLength = node.params.length;
 
     const paramsGetter = node.params.map(param => this.createParamNameGetter(param));
@@ -1184,22 +1190,21 @@ export class Interpreter {
         const currentScope = createScope(runtimeScope, `FunctionScope(${name})`);
         self.setCurrentScope(currentScope);
 
-        self.addDeclarationsToScope(declVars, declFuncs, currentScope);
-
-        // var t = function(){ typeof t } // function
-        // t = function(){ typeof t } // function
-        // z = function tx(){ typeof tx } // function
-        // but
-        // d = { say: function(){ typeof say } } // undefined
-        if (name) {
-          currentScope.data[name] = func;
-        }
-
         // init arguments var
         currentScope.data["arguments"] = arguments;
         paramsGetter.forEach((getter, i) => {
           currentScope.data[getter()] = args[i];
         });
+
+        // function declarations replace params, var declarations keep them
+        self.addDeclarationsToScope(declVars, declFuncs, currentScope);
+
+        // z = function tx(){ typeof tx } // function
+        // params and declarations with the same name hide it
+        // d = { say: function(){ typeof say } } // undefined
+        if (hasOwnNameBinding && !(name in currentScope.data)) {
+          currentScope.data[name] = func;
+        }
 
         // init this
         const prevContext = self.getCurrentContext();
@@ -1356,7 +1361,8 @@ export class Interpreter {
       node.right.id = {
         type: "Identifier",
         name: node.left.name,
-      };
+        isInferred: true,
+      } as ESTree.Identifier;
     }
 
     const dataGetter = this.createObjectGetter(node.left);
